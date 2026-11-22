@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vietnamese Storefront Address OCR</title>
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>📍</text></svg>">
+</head>
+<body>
+
+  <!-- Top Header Navigation -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon">📍</div>
+      <div class="brand-title">
+        <h1>Storefront Address OCR</h1>
+        <p>Hệ thống Trích xuất Địa chỉ Biển hiệu Tiếng Việt 2-Stage (Detector + OCR)</p>
+      </div>
+    </div>
+    <div class="header-status">
+      <div class="status-dot"></div>
+      <span>Server Sẵn sàng (localhost)</span>
+    </div>
+  </header>
+
+  <!-- Main Work Area -->
+  <main>
+    <div class="grid-layout">
+
+      <!-- LEFT COLUMN: Controls & Input Selection -->
+      <section class="controls-panel">
+
+        <!-- 1. Model Selection Card -->
+        <div class="card">
+          <div class="card-title">
+            <span>1. Mô hình Định vị Bounding Box</span>
+            <span id="model-badge" class="badge badge-blue">YOLO</span>
+          </div>
+          <div class="form-group">
+            <label for="model-select">Chọn phiên bản Model Detector:</label>
+            <select id="model-select">
+              <option value="weights/best_yolov26n.pt">Đang nạp danh sách mô hình...</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 2. OCR Engine Selection Card -->
+        <div class="card">
+          <div class="card-title">
+            <span>2. Bộ Giải mã Chữ (OCR Engine)</span>
+          </div>
+          <div class="radio-group">
+            <div class="radio-card active" data-engine="paddle">
+              <div class="title">PaddleOCR</div>
+              <div class="desc">Việt Hóa Scene-Text (Khuyên dùng)</div>
+            </div>
+            <div class="radio-card" data-engine="vietocr">
+              <div class="title">VietOCR</div>
+              <div class="desc">VGG Transformer Fine-tuned</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. Inference Hyperparameters Card -->
+        <div class="card">
+          <div class="card-title">
+            <span>3. Tham số Tinh chỉnh (Thresholds)</span>
+          </div>
+          <div class="form-group">
+            <label for="conf-slider">Ngưỡng tự tin phát hiện (Confidence):</label>
+            <div class="slider-container">
+              <input type="range" id="conf-slider" min="0.10" max="0.90" step="0.05" value="0.35">
+              <span id="conf-val" class="slider-val">0.35</span>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="padding-slider">Mở rộng mép cắt (Padding):</label>
+            <div class="slider-container">
+              <input type="range" id="padding-slider" min="0" max="16" step="1" value="4">
+              <span id="padding-val" class="slider-val">4 px</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 4. Input Image Selection Card -->
+        <div class="card">
+          <div class="card-title">
+            <span>4. Cung cấp Ảnh Biển hiệu</span>
+          </div>
+
+          <!-- Drag and drop zone -->
+          <div class="dropzone" id="dropzone">
+            <input type="file" id="file-input" accept="image/*" style="display: none;">
+            <div class="dropzone-icon">📁</div>
+            <p>Kéo thả ảnh biển hiệu vào đây hoặc <strong>Bấm để chọn file</strong></p>
+            <small style="color:#94a3b8; font-size: 0.75rem;">Hỗ trợ .png, .jpg, .jpeg, .webp</small>
+          </div>
+
+          <!-- Quick Samples Selector -->
+          <div class="samples-wrapper">
+            <div class="samples-label">Hoặc chọn nhanh từ bộ dữ liệu mẫu (Val Dataset):</div>
+            <div class="samples-scroll" id="samples-scroll">
+              <!-- Dynamically populated sample pills -->
+            </div>
+          </div>
+
+          <div id="input-status" style="margin-top:0.75rem; font-size:0.8rem; color:#475569; font-weight:500;">
+            Đang tải danh sách ảnh mẫu...
+          </div>
+        </div>
+
+        <!-- Action Button -->
+        <button id="run-btn" class="btn-primary">
+          <span>⚡ Bắt đầu Trích xuất Địa chỉ</span>
+        </button>
+
+      </section>
+
+      <!-- RIGHT COLUMN: Output Visualization & Extracted Address -->
+      <section class="results-panel">
+        <div class="card visualizer-card" style="position: relative;">
+
+          <!-- Loading Indicator Overlay -->
+          <div class="loading-overlay" id="loading-overlay">
+            <div class="spinner"></div>
+            <p style="font-weight: 600; color: #1e293b; font-size: 0.95rem;">Đang xử lý mô hình AI & giải mã OCR...</p>
+            <small style="color: #64748b;">(Quá trình có thể mất 1-2 giây lần đầu khi nạp weights vào bộ nhớ)</small>
+          </div>
+
+          <!-- Result Header Badges -->
+          <div class="result-header">
+            <div class="stat-pills">
+              <div class="stat-pill" id="stat-status">⏳ Chờ xử lý</div>
+              <div class="stat-pill" id="stat-latency">⚡ -- ms</div>
+              <div class="stat-pill" id="stat-model">Model: --</div>
+              <div class="stat-pill" id="stat-engine">OCR: PADDLE</div>
+            </div>
+          </div>
+
+          <!-- Primary Extracted Address Display -->
+          <div class="extracted-box" id="extracted-card">
+            <button class="copy-btn" id="copy-btn" style="display: none;">📋 Sao chép</button>
+            <div class="extracted-label">📍 Địa chỉ nhận diện được:</div>
+            <div class="extracted-text" id="extracted-address">
+              Vui lòng chọn ảnh và nhấn "Bắt đầu Trích xuất Địa chỉ" ở bảng bên trái.
+            </div>
+          </div>
+
+          <!-- Image Display Area with Tabs -->
+          <div class="vis-tabs">
+            <button class="vis-tab active" id="tab-annotated">Trực quan Bounding Box</button>
+            <button class="vis-tab" id="tab-original">Ảnh Gốc</button>
+          </div>
+
+          <div class="image-display">
+            <div class="empty-state" id="empty-preview">
+              <div class="empty-state-icon">🖼️</div>
+              <p>Chưa có ảnh nào được nạp</p>
+            </div>
+            <img id="display-img" alt="Signboard Image" style="display: none;">
+          </div>
+
+          <!-- Bounding Boxes Breakdown Table -->
+          <div id="detections-section" style="margin-top: 1.25rem; display: none;">
+            <div class="card-title" style="margin-bottom: 0.5rem;">
+              <span>Chi tiết các vùng địa chỉ phát hiện (Detections)</span>
+            </div>
+            <table class="detections-table">
+              <thead>
+                <tr>
+                  <th style="width: 50px;">#</th>
+                  <th>Dòng văn bản & Tọa độ</th>
+                  <th style="width: 140px;">Độ tự tin</th>
+                </tr>
+              </thead>
+              <tbody id="detections-body">
+                <!-- Dynamically rendered -->
+              </tbody>
+            </table>
+          </div>
+
+        </div>
+      </section>
+
+    </div>
+  </main>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
