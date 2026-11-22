@@ -10,8 +10,6 @@ import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader
 import torchvision
 from torchvision.models.detection import (
-    fasterrcnn_resnet50_fpn_v2,
-    FasterRCNN_ResNet50_FPN_V2_Weights,
     fasterrcnn_mobilenet_v3_large_fpn,
     FasterRCNN_MobileNet_V3_Large_FPN_Weights,
 )
@@ -123,20 +121,14 @@ def collate_fn(batch):
     return tuple(zip(*batch))
 
 
-def create_faster_rcnn_model(backbone: str = "resnet50", num_classes: int = 2) -> nn.Module:
+def create_faster_rcnn_model(backbone: str = "mobilenet", num_classes: int = 2) -> nn.Module:
     """
-    Creates and initializes a Faster R-CNN model with specified backbone.
+    Creates and initializes Faster R-CNN MobileNetV3-Large FPN model.
     num_classes: 2 (0=background, 1=address).
     """
-    backbone_lower = backbone.lower()
-    if "mobilenet" in backbone_lower:
-        print("--> Initializing Faster R-CNN MobileNetV3-Large FPN...")
-        weights = FasterRCNN_MobileNet_V3_Large_FPN_Weights.DEFAULT
-        model = fasterrcnn_mobilenet_v3_large_fpn(weights=weights)
-    else:
-        print("--> Initializing Faster R-CNN ResNet-50 FPN V2...")
-        weights = FasterRCNN_ResNet50_FPN_V2_Weights.DEFAULT
-        model = fasterrcnn_resnet50_fpn_v2(weights=weights)
+    print("--> Initializing Faster R-CNN MobileNetV3-Large FPN...")
+    weights = FasterRCNN_MobileNet_V3_Large_FPN_Weights.DEFAULT
+    model = fasterrcnn_mobilenet_v3_large_fpn(weights=weights)
 
     # Replace box predictor head for address detection (2 classes)
     in_features = model.roi_heads.box_predictor.cls_score.in_features
@@ -236,9 +228,9 @@ def train_faster_rcnn(
     labels_train: str = "data/labels/train",
     images_val: str = "data/images/val",
     labels_val: str = "data/labels/val",
-    backbone: str = "resnet50",
+    backbone: str = "mobilenet",
     epochs: int = 40,
-    batch_size: int = 4,
+    batch_size: int = 8,
     lr: float = 0.005,
     max_size: int = 1024,
     weights_out: str = None,
@@ -256,7 +248,7 @@ def train_faster_rcnn(
     else:
         device = torch.device("cpu")
 
-    backbone_key = "mobilenet" if "mobilenet" in backbone.lower() else "resnet50"
+    backbone_key = "mobilenet"
     exp_name = name if name else f"address_faster_rcnn_{backbone_key}"
     if not weights_out:
         weights_out = f"weights/best_faster_rcnn_{backbone_key}.pth"
@@ -395,12 +387,12 @@ if __name__ == "__main__":
     parser.add_argument(
         "--backbone",
         type=str,
-        default="resnet50",
-        choices=["resnet50", "resnet50_v2", "mobilenet", "mobilenet_v3"],
-        help="Backbone network: 'resnet50' (ResNet-50 FPN V2) or 'mobilenet' (MobileNetV3-Large)",
+        default="mobilenet",
+        choices=["mobilenet", "mobilenet_v3"],
+        help="Backbone network: 'mobilenet' (MobileNetV3-Large, default)",
     )
     parser.add_argument("--epochs", type=int, default=40, help="Number of training epochs (default: 40)")
-    parser.add_argument("--batch", type=int, default=4, help="Batch size (default: 4)")
+    parser.add_argument("--batch", type=int, default=8, help="Batch size (default: 8)")
     parser.add_argument("--lr", type=float, default=0.005, help="Learning rate (default: 0.005 for SGD, 0.0001 for AdamW)")
     parser.add_argument("--optimizer", type=str, default="sgd", choices=["sgd", "adamw"], help="Optimizer: 'sgd' or 'adamw'")
     parser.add_argument("--imgsz", type=int, default=1024, help="Max image dimension (default: 1024)")

@@ -52,9 +52,9 @@ class AddressExtractor:
             print(f"Loading Faster R-CNN detector from '{yolo_weights_path}' on {self.device}...")
             from train_faster_rcnn import create_faster_rcnn_model
             checkpoint = torch.load(yolo_weights_path, map_location=self.device)
-            backbone = "resnet50"
+            backbone = "mobilenet"
             if isinstance(checkpoint, dict):
-                backbone = checkpoint.get("backbone", "resnet50")
+                backbone = checkpoint.get("backbone", "mobilenet")
                 state_dict = checkpoint.get("model_state_dict", checkpoint)
             else:
                 state_dict = checkpoint

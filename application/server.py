@@ -30,7 +30,6 @@ def get_available_models():
         {"id": "yolov8n", "name": "YOLOv8 Nano", "path": "weights/best_yolov8n.pt", "default": False, "type": "YOLO"},
         {"id": "best_pt", "name": "YOLO Default (weights/best.pt)", "path": "weights/best.pt", "default": False, "type": "YOLO"},
         {"id": "rcnn_mobilenet", "name": "Faster R-CNN MobileNetV3-Large", "path": "weights/best_faster_rcnn_mobilenet.pth", "default": False, "type": "Faster R-CNN"},
-        # {"id": "rcnn_resnet50", "name": "Faster R-CNN ResNet-50 FPN V2", "path": "weights/best_faster_rcnn_resnet50.pth", "default": False, "type": "Faster R-CNN"},
     ]
     
     # Also scan runs/detect/ for any newly trained checkpoints
