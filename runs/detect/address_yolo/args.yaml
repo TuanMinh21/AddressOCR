@@ -5,8 +5,8 @@ data: /Users/minhle/Projects/ImageProcessing/AddressOCR/data.yaml
 epochs: 80
 time: null
 patience: 100
-batch: 16
-imgsz: 640
+batch: 8
+imgsz: 1280
 save: true
 save_period: -1
 cache: false

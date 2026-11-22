@@ -15,11 +15,13 @@ class AddressExtractor:
     2. OCR Engine (PaddleOCR or VietOCR) recognizes Vietnamese diacritics and address text
        from the cropped regions.
     """
+    # "weights/best.pt"
     def __init__(
         self,
-        yolo_weights_path="weights/best.pt",
+        yolo_weights_path="weights/best.pt", 
         conf_threshold=0.35,
         ocr_engine="paddle",
+        transformer_model="microsoft/trocr-small-printed",
         device=None
     ):
         if device is None:
@@ -35,16 +37,35 @@ class AddressExtractor:
         self.conf_threshold = conf_threshold
         self.yolo_weights_path = yolo_weights_path
         self.ocr_engine = ocr_engine.lower()
+        self.transformer_model_name = transformer_model
 
         # Check weights exist
         if not os.path.exists(yolo_weights_path):
             raise FileNotFoundError(
-                f"YOLO weights not found at '{yolo_weights_path}'.\n"
-                "Please train your model using `python train_yolo.py` or place your trained weights at that path."
+                f"Detector weights not found at '{yolo_weights_path}'.\n"
+                "Please train your model using `python train_yolo.py` or `python train_faster_rcnn.py`."
             )
 
-        print(f"Loading YOLO detector from '{yolo_weights_path}' on {self.device}...")
-        self.detector = YOLO(yolo_weights_path)
+        # Detect model architecture (Faster R-CNN vs YOLO)
+        if yolo_weights_path.endswith(".pth") or "faster_rcnn" in yolo_weights_path.lower():
+            self.detector_type = "faster_rcnn"
+            print(f"Loading Faster R-CNN detector from '{yolo_weights_path}' on {self.device}...")
+            from train_faster_rcnn import create_faster_rcnn_model
+            checkpoint = torch.load(yolo_weights_path, map_location=self.device)
+            backbone = "resnet50"
+            if isinstance(checkpoint, dict):
+                backbone = checkpoint.get("backbone", "resnet50")
+                state_dict = checkpoint.get("model_state_dict", checkpoint)
+            else:
+                state_dict = checkpoint
+            self.detector = create_faster_rcnn_model(backbone=backbone, num_classes=2)
+            self.detector.load_state_dict(state_dict)
+            self.detector.to(self.device)
+            self.detector.eval()
+        else:
+            self.detector_type = "yolo"
+            print(f"Loading YOLO detector from '{yolo_weights_path}' on {self.device}...")
+            self.detector = YOLO(yolo_weights_path)
 
         # Initialize chosen OCR engine
         if self.ocr_engine == "paddle":
@@ -52,17 +73,40 @@ class AddressExtractor:
             from paddleocr import PaddleOCR
             self.paddle_ocr = PaddleOCR(lang="vi")
             self.viet_ocr = None
+            self.trocr_processor = None
+            self.trocr_model = None
         elif self.ocr_engine == "vietocr":
-            print(f"Loading VietOCR (vgg_transformer) on {self.device}...")
             from vietocr.tool.config import Cfg
             from vietocr.tool.predictor import Predictor
             config = Cfg.load_config_from_name("vgg_transformer")
             config["device"] = self.device
             config["predictor"]["beamsearch"] = False
+            custom_weights = "weights/vietocr_signboard.pth"
+            if os.path.exists(custom_weights):
+                print(f"Loading fine-tuned signboard weights from '{custom_weights}' on {self.device}...")
+                config["weights"] = custom_weights
+            else:
+                print(f"Loading pretrained VietOCR (vgg_transformer) on {self.device}...")
             self.viet_ocr = Predictor(config)
             self.paddle_ocr = None
+            self.trocr_processor = None
+            self.trocr_model = None
+        elif self.ocr_engine == "transformer":
+            from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+            print(f"Loading Vision Transformer OCR ('{transformer_model}') on {self.device}...")
+            try:
+                # Fast local load from cache or local directory if available
+                self.trocr_processor = TrOCRProcessor.from_pretrained(transformer_model, local_files_only=True)
+                self.trocr_model = VisionEncoderDecoderModel.from_pretrained(transformer_model, local_files_only=True).to(self.device)
+            except Exception:
+                # Fallback to downloading if not cached locally
+                self.trocr_processor = TrOCRProcessor.from_pretrained(transformer_model)
+                self.trocr_model = VisionEncoderDecoderModel.from_pretrained(transformer_model).to(self.device)
+            self.trocr_model.eval()
+            self.paddle_ocr = None
+            self.viet_ocr = None
         else:
-            raise ValueError(f"Unsupported OCR engine: '{ocr_engine}'. Choose 'paddle' or 'vietocr'.")
+            raise ValueError(f"Unsupported OCR engine: '{ocr_engine}'. Choose 'paddle', 'vietocr', or 'transformer'.")
 
     @staticmethod
     def clean_address(text: str) -> str:
@@ -107,11 +151,20 @@ class AddressExtractor:
 
             return " ".join(extracted_lines)
 
-        else:
+        elif self.ocr_engine == "vietocr":
             # VietOCR expects PIL Image RGB
             crop_rgb = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB)
             pil_crop = Image.fromarray(crop_rgb)
             return self.viet_ocr.predict(pil_crop)
+
+        elif self.ocr_engine == "transformer":
+            # Hugging Face TrOCR / VisionEncoderDecoder expects PIL Image RGB
+            crop_rgb = cv2.cvtColor(crop_bgr, cv2.COLOR_BGR2RGB)
+            pil_crop = Image.fromarray(crop_rgb)
+            pixel_values = self.trocr_processor(images=pil_crop, return_tensors="pt").pixel_values.to(self.device)
+            with torch.no_grad():
+                generated_ids = self.trocr_model.generate(pixel_values, max_new_tokens=64)
+            return self.trocr_processor.batch_decode(generated_ids, skip_special_tokens=True)[0]
 
     def extract(self, image_path: str, padding: int = 4, conf: float = None, min_aspect: float = 2.5) -> dict:
         """
@@ -132,18 +185,35 @@ class AddressExtractor:
         detection_conf = conf if conf is not None else self.conf_threshold
 
         # Stage 1: Detect address regions
-        results = self.detector.predict(cv_img, conf=detection_conf, verbose=False)
-
         raw_boxes = []
-        for r in results:
-            for box in r.boxes:
-                coords = [int(v) for v in box.xyxy[0].tolist()]
-                confidence = float(box.conf[0])
-                bw = coords[2] - coords[0]
-                bh = coords[3] - coords[1]
-                # Filter out square/vertical non-address objects (e.g. side rental posters)
-                if bh > 0 and (bw / bh) >= min_aspect:
-                    raw_boxes.append((coords, confidence))
+        if self.detector_type == "faster_rcnn":
+            rgb_img = cv2.cvtColor(cv_img, cv2.COLOR_BGR2RGB)
+            pil_img = Image.fromarray(rgb_img)
+            import torchvision.transforms.functional as TF
+            img_tensor = TF.to_tensor(pil_img).to(self.device)
+            with torch.no_grad():
+                preds = self.detector([img_tensor])[0]
+            boxes = preds["boxes"].cpu().numpy()
+            scores = preds["scores"].cpu().numpy()
+            labels = preds["labels"].cpu().numpy()
+            for b, s, l in zip(boxes, scores, labels):
+                if l == 1 and s >= detection_conf:
+                    coords = [int(round(v)) for v in b]
+                    bw = coords[2] - coords[0]
+                    bh = coords[3] - coords[1]
+                    if bh > 0 and (bw / bh) >= min_aspect:
+                        raw_boxes.append((coords, float(s)))
+        else:
+            results = self.detector.predict(cv_img, conf=detection_conf, verbose=False)
+            for r in results:
+                for box in r.boxes:
+                    coords = [int(v) for v in box.xyxy[0].tolist()]
+                    confidence = float(box.conf[0])
+                    bw = coords[2] - coords[0]
+                    bh = coords[3] - coords[1]
+                    # Filter out square/vertical non-address objects (e.g. side rental posters)
+                    if bh > 0 and (bw / bh) >= min_aspect:
+                        raw_boxes.append((coords, confidence))
 
         if not raw_boxes:
             return {
@@ -261,8 +331,10 @@ class AddressExtractor:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Vietnamese Signboard Address OCR")
     parser.add_argument("image", type=str, help="Path to input signboard image")
-    parser.add_argument("--ocr", type=str, choices=["paddle", "vietocr"], default="paddle",
-                        help="OCR engine: 'paddle' (recommended for signboards) or 'vietocr'")
+    parser.add_argument("--ocr", type=str, choices=["paddle", "vietocr", "transformer"], default="paddle",
+                        help="OCR engine: 'paddle' (recommended for signboards), 'vietocr', or 'transformer'")
+    parser.add_argument("--transformer-model", type=str, default="microsoft/trocr-small-printed",
+                        help="Hugging Face Transformer OCR model name or local path (default: microsoft/trocr-small-printed)")
     parser.add_argument("--weights", type=str, default="weights/best.pt", help="Path to YOLO weights")
     parser.add_argument("--conf", type=float, default=0.35, help="Detection confidence threshold")
     parser.add_argument("--padding", type=int, default=4, help="Bounding box padding in pixels")
@@ -274,7 +346,8 @@ if __name__ == "__main__":
         extractor = AddressExtractor(
             yolo_weights_path=args.weights,
             conf_threshold=args.conf,
-            ocr_engine=args.ocr
+            ocr_engine=args.ocr,
+            transformer_model=args.transformer_model
         )
         res = extractor.extract(args.image, padding=args.padding)
         print("\n=== EXTRACTED RESULT ===")
