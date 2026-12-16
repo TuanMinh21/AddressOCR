@@ -7,10 +7,14 @@ from ultralytics import YOLO
 # Supported model shorthands / aliases
 MODEL_ALIASES = {
     "yolo26": "yolo26n.pt",
+    "yolov26": "yolo26n.pt",
     "26": "yolo26n.pt",
     "yolo26n": "yolo26n.pt",
+    "yolov26n": "yolo26n.pt",
     "yolo26s": "yolo26s.pt",
+    "yolov26s": "yolo26s.pt",
     "yolo26m": "yolo26m.pt",
+    "yolov26m": "yolo26m.pt",
     "yolo26l": "yolo26l.pt",
     "yolo26x": "yolo26x.pt",
     "yolov8": "yolov8n.pt",
@@ -145,7 +149,11 @@ if __name__ == "__main__":
     parser.add_argument("--name", type=str, default=None, help="Experiment run name in runs/detect/ (default: address_<model>)")
     parser.add_argument("--weights-out", type=str, default=None, help="Path for best weights (default: weights/best_<model>.pt)")
     parser.add_argument("--data", type=str, default="data.yaml", help="Path to data.yaml dataset config")
-    parser.add_argument("--no-update-default", action="store_true", help="Do not copy best weights to weights/best.pt")
+    parser.add_argument(
+        "--update-default",
+        action="store_true",
+        help="Also copy best checkpoint to weights/best.pt",
+    )
 
     args = parser.parse_args()
 
@@ -157,4 +165,5 @@ if __name__ == "__main__":
         batch=args.batch,
         name=args.name,
         weights_out=args.weights_out,
+        update_default_weights=args.update_default,
     )

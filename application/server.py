@@ -24,9 +24,16 @@ def get_available_models():
     """Returns a list of detected model weights for the UI."""
     models = []
     
+    # Resolve primary YOLO26n checkpoint (prefer newly trained best_yolo26n.pt, fallback to best_yolov26n.pt)
+    yolo26_path = (
+        "weights/best_yolo26n.pt"
+        if (PROJECT_ROOT / "weights/best_yolo26n.pt").exists()
+        else "weights/best_yolov26n.pt"
+    )
+
     # Candidate model configurations
     candidates = [
-        {"id": "yolo26n", "name": "YOLO26 Nano (NMS-Free Dual-Head)", "path": "weights/best_yolov26n.pt", "default": True, "type": "YOLO"},
+        {"id": "yolo26n", "name": "YOLO26 Nano (NMS-Free Dual-Head)", "path": yolo26_path, "default": True, "type": "YOLO"},
         {"id": "yolov8n", "name": "YOLOv8 Nano", "path": "weights/best_yolov8n.pt", "default": False, "type": "YOLO"},
         {"id": "best_pt", "name": "YOLO Default (weights/best.pt)", "path": "weights/best.pt", "default": False, "type": "YOLO"},
         {"id": "rcnn_mobilenet", "name": "Faster R-CNN MobileNetV3-Large", "path": "weights/best_faster_rcnn_mobilenet.pth", "default": False, "type": "Faster R-CNN"},

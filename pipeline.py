@@ -39,19 +39,34 @@ class AddressExtractor:
         self.ocr_engine = ocr_engine.lower()
         self.transformer_model_name = transformer_model
 
-        # Check weights exist
+        # Resolve weights path (seamlessly handle yolo26 <-> yolov26 naming aliases)
         if not os.path.exists(yolo_weights_path):
-            raise FileNotFoundError(
-                f"Detector weights not found at '{yolo_weights_path}'.\n"
-                "Please train your model using `python train_yolo.py` or `python train_faster_rcnn.py`."
-            )
+            alt_path = None
+            if "best_yolo26" in yolo_weights_path:
+                candidate = yolo_weights_path.replace("best_yolo26", "best_yolov26")
+                if os.path.exists(candidate):
+                    alt_path = candidate
+            elif "best_yolov26" in yolo_weights_path:
+                candidate = yolo_weights_path.replace("best_yolov26", "best_yolo26")
+                if os.path.exists(candidate):
+                    alt_path = candidate
+
+            if alt_path:
+                print(f"--> Note: '{yolo_weights_path}' not found; resolved to '{alt_path}'.")
+                yolo_weights_path = alt_path
+                self.yolo_weights_path = alt_path
+            else:
+                raise FileNotFoundError(
+                    f"Detector weights not found at '{yolo_weights_path}'.\n"
+                    "Please train your model using `python train_yolo.py` or `python train_faster_rcnn.py`."
+                )
 
         # Detect model architecture (Faster R-CNN vs YOLO)
         if yolo_weights_path.endswith(".pth") or "faster_rcnn" in yolo_weights_path.lower():
             self.detector_type = "faster_rcnn"
             print(f"Loading Faster R-CNN detector from '{yolo_weights_path}' on {self.device}...")
             from train_faster_rcnn import create_faster_rcnn_model
-            checkpoint = torch.load(yolo_weights_path, map_location=self.device)
+            checkpoint = torch.load(yolo_weights_path, map_location=self.device, weights_only=False)
             backbone = "mobilenet"
             if isinstance(checkpoint, dict):
                 backbone = checkpoint.get("backbone", "mobilenet")
@@ -71,7 +86,7 @@ class AddressExtractor:
         if self.ocr_engine == "paddle":
             print("Loading PaddleOCR (Vietnamese scene-text model)...")
             from paddleocr import PaddleOCR
-            self.paddle_ocr = PaddleOCR(lang="vi")
+            self.paddle_ocr = PaddleOCR(lang="vi", use_doc_orientation_classify=False)
             self.viet_ocr = None
             self.trocr_processor = None
             self.trocr_model = None

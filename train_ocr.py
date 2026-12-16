@@ -52,6 +52,16 @@ def train_signboard_ocr(
     print(f"--> Total Iters : {iters}, Batch Size: {batch_size}")
     print(f"--> Output      : {export_path}")
 
+    train_anno_path = os.path.join(data_root, train_anno)
+    val_anno_path = os.path.join(data_root, val_anno)
+    if not (os.path.exists(train_anno_path) and os.path.exists(val_anno_path)):
+        raise FileNotFoundError(
+            f"Synthetic OCR annotations not found under '{data_root}' "
+            f"(expected '{train_anno}' and '{val_anno}').\n"
+            "Generate the synthetic dataset first with:\n"
+            "  python tools/generate_synthetic_signs.py --train-count 5000 --val-count 500 --out-dir data/synthetic_ocr"
+        )
+
     # Load base config
     config = Cfg.load_config_from_name(base_model)
     config["device"] = device
@@ -89,17 +99,31 @@ def train_signboard_ocr(
     print("=" * 60)
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="Fine-tune OCR on synthetic signboard dataset")
+    parser = argparse.ArgumentParser(description="Fine-tune VietOCR on synthetic signboard dataset")
     parser.add_argument("--data-root", type=str, default="data/synthetic_ocr", help="Synthetic dataset root")
-    parser.add_argument("--iters", type=int, default=3000, help="Training iterations")
-    parser.add_argument("--batch-size", type=int, default=16, help="Batch size")
-    parser.add_argument("--output", type=str, default="weights/vietocr_signboard.pth", help="Output weights path")
+    parser.add_argument("--iters", type=int, default=5000, help="Training iterations (default: 5000)")
+    parser.add_argument("--batch-size", type=int, default=16, help="Batch size (default: 16)")
+    parser.add_argument(
+        "--base-model",
+        type=str,
+        default="vgg_transformer",
+        help="VietOCR base model config (default: vgg_transformer; alternative: vgg_seq2seq)",
+    )
+    parser.add_argument(
+        "--export-path",
+        "--output",
+        dest="export_path",
+        type=str,
+        default="weights/vietocr_signboard.pth",
+        help="Destination path for fine-tuned weights (default: weights/vietocr_signboard.pth)",
+    )
     args = parser.parse_args()
 
     train_signboard_ocr(
         data_root=args.data_root,
         iters=args.iters,
         batch_size=args.batch_size,
-        export_path=args.output
+        export_path=args.export_path,
+        base_model=args.base_model,
     )
 

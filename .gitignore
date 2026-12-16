@@ -1,3 +1,20 @@
+# Byte-compiled / cache
 **/__pycache__/
+*.py[cod]
+
+# macOS / Editor / Office temporary files
 **/.DS_Store
-**/.vscode
+**/.vscode/
+~$*
+
+# Training logs, inference outputs & runtime uploads
+runs/
+output/
+application/uploads/
+
+# VietOCR LMDB temporary training caches & >100MB checkpoints (GitHub file size limit)
+train_signboard_data/
+valid_signboard_data/
+*.mdb
+weights/vietocr_signboard.pth
+weights/checkpoint_ocr.pth

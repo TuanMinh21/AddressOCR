@@ -1,4 +1,17 @@
-ultralytics
-vietocr
-paddlepaddle
-paddleocr
+# Core Deep Learning & Detection
+torch>=2.1.0
+torchvision>=0.16.0
+ultralytics>=8.3.0
+
+# Image Processing & Array Computing
+opencv-python>=4.8.0
+Pillow>=10.0.0
+numpy>=1.24.0
+
+# Vietnamese & Scene-Text OCR Backends
+vietocr>=0.3.13
+paddlepaddle>=3.0.0
+paddleocr>=3.0.0
+
+# Optional: Hugging Face TrOCR Backend (--ocr transformer)
+transformers>=4.38.0

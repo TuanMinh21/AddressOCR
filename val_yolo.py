@@ -9,13 +9,19 @@ def evaluate(
     conf=0.25,
     iou=0.6,
     imgsz=640,
-    split="val"
+    split="val",
+    name="val_eval"
 ):
     """
     Evaluates trained YOLO address detector model on validation split.
     """
     if not os.path.exists(weights):
-        raise FileNotFoundError(f"Weights file not found at: {weights}")
+        if "best_yolo26" in weights and os.path.exists(weights.replace("best_yolo26", "best_yolov26")):
+            weights = weights.replace("best_yolo26", "best_yolov26")
+        elif "best_yolov26" in weights and os.path.exists(weights.replace("best_yolov26", "best_yolo26")):
+            weights = weights.replace("best_yolov26", "best_yolo26")
+        else:
+            raise FileNotFoundError(f"Weights file not found at: {weights}")
 
     # Detect device
     if torch.backends.mps.is_available():
@@ -29,7 +35,7 @@ def evaluate(
     data_path = os.path.abspath(data_yaml)
 
     print(f"--> Evaluating weights: {weights}")
-    print(f"--> Split: {split}, Device: {device}, Conf: {conf}, IoU: {iou}")
+    print(f"--> Split: {split}, Device: {device}, Conf: {conf}, IoU: {iou}, Run Name: {name}")
 
     model = YOLO(weights)
     metrics = model.val(
@@ -40,7 +46,7 @@ def evaluate(
         imgsz=imgsz,
         device=device,
         project=project_dir,
-        name="val_eval",
+        name=name,
         exist_ok=True,
         save_json=False,
         plots=True
@@ -54,7 +60,7 @@ def evaluate(
     print(f"  mAP @ 50     : {metrics.box.map50:.4f} ({metrics.box.map50 * 100:.1f}%)")
     print(f"  mAP @ 50-95  : {metrics.box.map:.4f} ({metrics.box.map * 100:.1f}%)")
     print("=" * 45)
-    print(f"--> Prediction visualizations saved in:\n    {os.path.join(project_dir, 'val_eval')}\n")
+    print(f"--> Prediction visualizations saved in:\n    {os.path.join(project_dir, name)}\n")
 
     return metrics
 
@@ -66,6 +72,7 @@ if __name__ == "__main__":
     parser.add_argument("--iou", type=float, default=0.60, help="NMS IoU threshold")
     parser.add_argument("--imgsz", type=int, default=640, help="Image size")
     parser.add_argument("--split", type=str, default="val", help="Dataset split (val or train)")
+    parser.add_argument("--name", type=str, default="val_eval", help="Output folder name inside runs/detect/")
     args = parser.parse_args()
 
     evaluate(
@@ -74,6 +81,7 @@ if __name__ == "__main__":
         conf=args.conf,
         iou=args.iou,
         imgsz=args.imgsz,
-        split=args.split
+        split=args.split,
+        name=args.name
     )
 
